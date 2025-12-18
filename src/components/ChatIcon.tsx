@@ -1,27 +1,49 @@
-import { useState } from 'react';
-import { MessageCircle, Plus } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { MessageCircle, X } from 'lucide-react';
 import ChatModal from './ChatModal';
 
-function ChatIcon() {
-    const [isOpen, setIsopen] = useState(true);
+interface ChatWidgetProps {
+    buttonClass?: string;
+    modalClass?: string;
+}
 
-    const toggleOpen = () => {
-        setIsopen(!isOpen);
-    }
+export default function ChatWidget({
+    buttonClass,
+    modalClass
+}: ChatWidgetProps) {
+    const [isOpen, setIsOpen] = useState(false);
+
+    useEffect(() => {
+        sessionStorage.setItem("current_url", window.location.href);
+    }, [])
+
+    const basePositionClasses = "fixed bottom-6 right-6 lg:right-10";
 
     return (
         <>
-            {/* Chat Icon (Hover Area) */}
-            < div className="flex justify-center items-center fixed bottom-10 right-16 w-14 h-14 rounded-full bg-white cursor-pointer shadow-lg z-50 transition-all duration-300 hover:scale-110 dark:bg-black/30 dark:text-white"
-                onClick={toggleOpen}
+            <div
+                onClick={() => setIsOpen(!isOpen)}
+                className={`
+                    flex justify-center items-center 
+                    ${basePositionClasses} 
+                    w-10 h-10 rounded-full bg-blue-500 text-white 
+                    cursor-pointer shadow-xl z-[999]
+                    transition-all duration-300 ease-in-out
+                    hover:scale-105 active:scale-110
+                    /* Dark Mode Styling */
+                    dark:bg-black/70 dark:shadow-2xl dark:shadow-blue-900/50
+                    ${buttonClass || ''}
+                `}
             >
-                {isOpen ? <Plus size={30} className='rotate-45' /> : <MessageCircle size={24} className="font-bold" />
-                }
-            </div >
+                {isOpen ? (
+                    <X size={26} className="transition-all duration-300" />
+                ) : (
+                    <MessageCircle size={24} className="transition-all duration-300" />
+                )}
+            </div>
 
-            {isOpen && <ChatModal />}
+            {/* 2. The Chat Modal */}
+            {isOpen && <ChatModal className={modalClass} />}
         </>
-    )
+    );
 }
-
-export default ChatIcon

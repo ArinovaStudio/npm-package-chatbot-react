@@ -4,10 +4,10 @@ import ChatIcon from './components/ChatIcon';
 
 function App() {
   return (
-  <div className="max-h-screen">
-    <ChatIcon />
-  </div>
-);
+    <div className="max-h-screen">
+      <ChatIcon />
+    </div>
+  );
 
 }
 

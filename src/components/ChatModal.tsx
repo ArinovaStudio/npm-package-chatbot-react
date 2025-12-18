@@ -1,123 +1,220 @@
 import { useState, useRef, useEffect } from 'react';
 import { Bot, Send } from 'lucide-react';
+import { queryApi } from '../api/queryApi';
+import { useChatSession } from "../hooks/useChatSession";
+import type { Message } from "../types/chat";
+import ProductCarousel from "../components/ProductCarousel"
+import type { Product } from "../types/chat";
 
-// Define the Message interface (using TypeScript)
-interface Message {
-    id: number;
-    content: string;
-    sender: 'user' | 'bot';
+
+interface ChatModalProps {
+    className?: string;
+    headerClass?: string;
+    bodyClass?: string;
+    inputClass?: string;
 }
 
-function ChatModal() {
+export default function ChatModal({
+    className,
+    headerClass,
+    bodyClass,
+    inputClass
+}: ChatModalProps) {
+
     const [inputValue, setInputValue] = useState("");
+    const { messages, setMessages } = useChatSession();
+
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-    // Message State - Initial data for demonstration
-    const [messages, setMessages] = useState<Message[]>([
-        { id: 1, content: "Hello! I'm your assistant bot. How can I help you today?", sender: 'bot' },
-        { id: 2, content: "I need help with my new component. Can you show me how a long message looks when scrolling is active?", sender: 'user' },
-        { id: 3, content: "Absolutely! The chat area below is now set to a fixed height (max-h-96) with overflow-y-auto, so as more messages are added, the content will scroll instead of expanding the modal indefinitely. This ensures a great user experience in both light and dark mode.", sender: 'bot' },
-        { id: 4, content: "Testing message 4.", sender: 'user' },
-        { id: 5, content: "Testing message 5.", sender: 'bot' },
-        { id: 6, content: "Testing message 6. The scrollbar should appear now!", sender: 'user' },
-    ]);
+    // Auto-resize textarea
+    useEffect(() => {
+        if (textareaRef.current) {
+            textareaRef.current.style.height = 'auto';
+            textareaRef.current.style.height = textareaRef.current.scrollHeight + 'px';
+        }
+    }, [inputValue]);
 
-    // Scroll to the latest message whenever messages state changes
+    // Scroll to bottom
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages]);
 
-    const handleSendMessage = () => {
-        if (inputValue.trim() === "") return;
+    const handleSendMessage = async () => {
+        if (!inputValue.trim()) return;
+        const currentUrl = sessionStorage.getItem("current_url") || "";
 
-        const newMessage: Message = {
+        const userText = inputValue;
+
+        const userMsg: Message = {
             id: Date.now(),
-            content: inputValue.trim(),
-            sender: "user",
+            content: userText,
+            sender: "user"
         };
 
-        // 1. Add user message
-        setMessages((prevMessages) => [...prevMessages, newMessage]);
+        setMessages(prev => [...prev, userMsg]);
         setInputValue("");
+        if (textareaRef.current) {
+            textareaRef.current.style.height = "auto";
+        }
 
-        // 2. Simulate bot response
-        setTimeout(() => {
-            const botResponse: Message = {
+        try {
+            const botReply = await queryApi(userText, currentUrl);
+
+            const botProducts: Product[] = botReply.top_results.map((item: Product) => ({
+                product_title: item.product_title,
+                long_description: item.long_description,
+                price_current: item.price_current,
+                price_original: item.price_original,
+                discount_percent: item.discount_percent,
+                URL: item.URL,
+            }));
+
+            const botMsg: Message = {
                 id: Date.now() + 1,
-                content: `(Bot: Understood, you asked: "${newMessage.content}")`,
-                sender: "bot",
+                content: botProducts,
+                sender: "bot"
             };
-            setMessages((prevMessages) => [...prevMessages, botResponse]);
-        }, 800);
-    };
 
-    const handleKeyPress = (e: React.KeyboardEvent) => {
-        if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            handleSendMessage();
+            console.log("botReply", botReply)
+
+            setMessages(prev => [...prev, botMsg]);
+        } catch (error) {
+            setMessages(prev => [
+                ...prev,
+                {
+                    id: Date.now() + 2,
+                    content: "Sorry, something went wrong.",
+                    sender: "bot"
+                }
+            ]);
         }
     };
 
     return (
-        // Main Container: Added fixed width (w-80) and flex-col for layout
-        <div className="fixed bottom-28 right-10 w-md max-h-[60vh] flex flex-col bg-white dark:bg-black/30 border border-gray-200 dark:border-black/20 rounded-2xl shadow-xl z-50 dark:backdrop-blur-xl">
-
-            {/* Header - Fixed at Top (flex-shrink-0) */}
-            <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-200 dark:border-black/20 shrink-0">
+        <div
+            className={`
+                fixed bottom-20 right-4 lg:right-10 
+                w-11/12 sm:w-80 md:w-96 lg:w-1/4 max-h-[85vh] 
+                bg-white/30 dark:bg-black/70 dark:text-white 
+                border border-gray-200 dark:border-white/10 
+                rounded-2xl shadow-xl flex flex-col z-50 
+                backdrop-blur-xl transition-all
+                ${className || ""}
+            `}
+        >
+            {/* HEADER */}
+            <div
+                className={`
+                    flex items-center gap-3 px-4 py-3 
+                    border-b border-gray-200 dark:border-white/10
+                    ${headerClass || ""}
+                `}
+            >
                 <div className="w-10 h-10 rounded-full bg-blue-100 dark:bg-white/20 flex items-center justify-center">
                     <Bot size={26} className="text-blue-600 dark:text-white" />
                 </div>
-                <div className='text-left'>
+
+                <div>
                     <h3 className="font-semibold text-gray-900 dark:text-white">Chat Bot</h3>
                     <p className="text-xs text-gray-600 dark:text-white/70">Always here to help</p>
                 </div>
             </div>
 
-            {/* Message Area - Scrollable Content (flex-grow, overflow-y-auto, fixed max-height) */}
-            <div className="p-4 space-y-4 overflow-y-auto max-h-96 grow">
-                {messages.map((message) => (
-                    // OUTSIDE DIV: Conditional class for alignment (justify-start or justify-end)
-                    <div
-                        key={message.id}
-                        className={`flex ${message.sender === "user" ? "justify-end" : "justify-start"}`}
-                    >
-                        {/* MESSAGE BUBBLE: Conditional classes for background, text color, and border-radius */}
+            {/* MESSAGE AREA */}
+            <div
+                className={`
+        p-4 space-y-2 overflow-y-auto flex-1
+        ${bodyClass || ""}
+    `}
+            >
+                {messages.map(msg => {
+                    const isUser = msg.sender === "user";
+                    const isText = typeof msg.content === "string";
+
+                    return (
                         <div
-                            className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap ${message.sender === "user"
-                                    ? "bg-blue-500 text-white rounded-br-md" // User (Primary Color)
-                                    : "bg-gray-100 dark:bg-white/10 text-gray-900 dark:text-white rounded-bl-md" // Bot (Muted Color)
-                                }`}
+                            key={msg.id}
+                            className={`flex ${isUser ? "justify-end" : "justify-start"}`}
                         >
-                            {message.content}
+                            {/* TEXT MESSAGE */}
+                            {isText && (
+                                <div
+                                    className={`
+                            max-w-[80%] px-4 py-2 text-sm rounded-2xl whitespace-pre-wrap
+                            ${isUser
+                                            ? "bg-blue-500 text-white rounded-br-md"
+                                            : "bg-gray-100 dark:bg-white/10 dark:text-white rounded-bl-md"
+                                        }
+                        `}
+                                >
+                                    {msg.content}
+
+                                </div>
+                            )}
+
+                            {/* PRODUCT MESSAGE */}
+                            {Array.isArray(msg.content) && !("error" in msg) && (
+                                <div className="w-full pt-2 pb-10">
+                                    <ProductCarousel products={msg.content} />
+                                </div>
+                            )}
+
+                            {/* ERROR MESSAGE */}
+                            {"error" in msg && (
+                                <div className="max-w-[80%] px-4 py-2 text-sm rounded-2xl bg-red-100 text-red-600 dark:bg-red-500/20">
+                                    {msg.error}
+                                </div>
+                            )}
                         </div>
-                    </div>
-                ))}
-                {/* Dummy div to scroll into view */}
+                    );
+                })}
+
                 <div ref={messagesEndRef} />
             </div>
 
-            {/* Input Area - Fixed at Bottom (flex-shrink-0) */}
-            <div className="w-full p-4 border-t border-gray-200 dark:border-black/20 shrink-0">
-                <div className="flex gap-2">
-                    <input
-                        type="text"
-                        placeholder="Type a message..."
-                        value={inputValue}
-                        onChange={(e) => setInputValue(e.target.value)}
-                        onKeyDown={handleKeyPress}
-                        className=" w-full px-4 pr-12 py-2 rounded-full bg-gray-100 dark:bg-white/20 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-white/70 outline-none border border-gray-300 dark:border-transparent focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400"
-                    />
-                    <button
-                        onClick={handleSendMessage}
-                        disabled={inputValue.trim() === ""}
-                        className="absolute bottom-5 right-6 w-8 h-8 flex justify-center items-center bg-blue-500 dark:bg-white/20 hover:bg-blue-600 dark:hover:bg-white/30 rounded-full transition-colors disabled:opacity-50"
-                    >
-                        <Send size={16} className="text-white" />
-                    </button>
-                </div>
+
+            {/* INPUT AREA */}
+            <div className="p-4 border-t border-gray-200 dark:border-white/10 relative flex items-end gap-2">
+                <textarea
+                    ref={textareaRef}
+                    value={inputValue}
+                    onChange={(e) => setInputValue(e.target.value)}
+                    onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                            e.preventDefault();
+                            handleSendMessage();
+                        }
+                    }}
+                    placeholder="Type a message..."
+                    rows={1}
+                    className={`
+                        w-full px-4 py-3 rounded-2xl 
+                        bg-gray-100 dark:bg-white/20 
+                        border border-gray-300 dark:border-transparent
+                        outline-none resize-none overflow-hidden pb-2
+                        min-h-[44px] max-h-[120px]
+                        ${inputClass || ""}
+                    `}
+                />
+
+                {/* Send Button */}
+                <button
+                    onClick={handleSendMessage}
+                    disabled={!inputValue.trim()}
+                    className="
+                        /* Added margin-bottom to align with bottom of input area */
+                        mb-1
+                        w-9 h-9 rounded-full cursor-pointer
+                        flex justify-center items-center flex-shrink-0
+                        bg-blue-500 hover:bg-blue-600 
+                        dark:bg-white/20 dark:hover:bg-white/30 
+                        transition disabled:opacity-40
+                    "
+                >
+                    <Send size={16} className="text-white" />
+                </button>
             </div>
         </div>
     );
 }
-
-export default ChatModal;
