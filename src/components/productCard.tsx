@@ -49,7 +49,7 @@ export default function ProductCard({ product }: ProductCardProps) {
                     transition
                 "
             >
-                View Product
+                <a href={product.URL} target="_blank">View Product</a>
             </button>
         </div>
     );

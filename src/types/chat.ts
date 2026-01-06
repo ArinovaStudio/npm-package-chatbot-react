@@ -6,10 +6,11 @@ export interface Product {
     price_original: number;
     product_title: string;
     URL: string;
+    imgURL: string;
 }
 
 export type Message =
-    | {
+    | { 
         id: number;
         sender: 'user' | 'bot';
         content: string;        // normal text
