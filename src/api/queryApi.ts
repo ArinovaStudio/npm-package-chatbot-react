@@ -1,13 +1,11 @@
 import axios from "axios";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL; 
-const API_KEY = import.meta.env.VITE_API_KEY;      
+const API_BASE_URL = import.meta.env.VITE_API_URL;      
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     "Content-Type": "application/json",
-    "x-api-key": API_KEY,  
   },
 });
 
@@ -17,12 +15,14 @@ export interface ScrapeResponse {
   message?: string;
 }
 
-export async function initializeSession(url: string): Promise<string | null> {
+export async function initializeSession(url: string, apiKey: string): Promise<string | null> {
   try {
     console.log(url);
+    const encodedKey = btoa(apiKey); // base64 encoding
 
     const res = await apiClient.post<ScrapeResponse>("/scrape", {
-      url: "https://gangslifestyle.com", // we need to replace with "url" variable when deploy
+      url: "https://gangslifestyle.com", // we need to replace with "url" variable when deploy,
+      apiKey: encodedKey
     });
 
     if (res.data.success && res.data.session_id) {
@@ -36,15 +36,17 @@ export async function initializeSession(url: string): Promise<string | null> {
 }
 
 
-export async function queryApi(query: string, sessionId: string, page_url: string) {
+export async function queryApi(query: string, sessionId: string, page_url: string, apiKey: string) {
   try {
     console.log(page_url);
+    const encodedKey = btoa(apiKey); // base64 encoding
 
     const res = await apiClient.post("/query", {
       session_id: sessionId,
       page_url: "https://gangslifestyle.com", // we need to replace with "page_url" variable when deploy
       query: query,
       top_k: 4,
+      apiKey: encodedKey
     });
 
     return res.data;

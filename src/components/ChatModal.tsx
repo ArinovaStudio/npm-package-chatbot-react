@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Bot, Send, Loader2 } from 'lucide-react';
+import { Bot, Send, Loader2, KeyRound, ArrowRight } from 'lucide-react';
 import { initializeSession, queryApi } from '../api/queryApi'; 
 import { useChatSession } from "../hooks/useChatSession";
 import type { Message, Product } from "../types/chat";
@@ -20,6 +20,16 @@ export default function ChatModal({
 }: ChatModalProps) {
 
     const [inputValue, setInputValue] = useState("");
+    
+    // API Key from Storage immediately
+    const [apiKey, setApiKey] = useState<string>(() => {
+        if (typeof window !== 'undefined') {
+            return localStorage.getItem("chat_api_key") || ""; 
+        }
+        return "";
+    });
+
+    const [tempKey, setTempKey] = useState(""); 
     const [sessionId, setSessionId] = useState<string | null>(null);
     const [isInitializing, setIsInitializing] = useState(false);
     
@@ -28,36 +38,51 @@ export default function ChatModal({
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-    // Initialize Session
+    
     useEffect(() => {
+        if (!apiKey) return; 
+
         const initChat = async () => {
-            const cachedSession = sessionStorage.getItem("chat_session_id");
+            // Check if we already have a session for this specific key
+            const storageKey = `chat_session_${apiKey}`;
+            const cachedSession = sessionStorage.getItem(storageKey);
+
             if (cachedSession) {
+                console.log("Restoring existing session...");
                 setSessionId(cachedSession);
-                return;
+                return; 
             }
 
             setIsInitializing(true);
             try {
                 const currentUrl = window.location.href; 
-                const newSessionId = await initializeSession(currentUrl);
+                
+                const newSessionId = await initializeSession(currentUrl, apiKey);
                 
                 if (newSessionId) {
                     setSessionId(newSessionId);
-                    sessionStorage.setItem("chat_session_id", newSessionId);
+                    sessionStorage.setItem(storageKey, newSessionId);
                 } else {
                     console.error("Failed to create session ID");
+                    setMessages(prev => [...prev, {
+                        id: Date.now(),
+                        content: "Invalid API Key or Server Error.",
+                        sender: "bot",
+                        error: "Auth Failed"
+                    }]);
                 }
             } catch (error) {
                 console.error("Initialization failed", error);
+                
             } finally {
                 setIsInitializing(false);
             }
         };
 
         initChat();
-    }, []);
+    }, [apiKey]); 
 
+    // Auto-resize textarea
     useEffect(() => {
         if (textareaRef.current) {
             textareaRef.current.style.height = 'auto';
@@ -69,6 +94,16 @@ export default function ChatModal({
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages]);
+
+
+    const handleKeySubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        const cleanKey = tempKey.trim();
+        if (cleanKey) {
+            setApiKey(cleanKey);
+            localStorage.setItem("chat_api_key", cleanKey);
+        }
+    };
 
     const handleSendMessage = async () => {
         if (!inputValue.trim()) return;
@@ -85,7 +120,6 @@ export default function ChatModal({
 
         const userText = inputValue;
 
-        // Add User Message immediately
         const userMsg: Message = {
             id: Date.now(),
             content: userText,
@@ -101,7 +135,8 @@ export default function ChatModal({
 
         try {
             const currentUrl = window.location.href;
-            const botReply = await queryApi(userText, sessionId, currentUrl);
+            
+            const botReply = await queryApi(userText, sessionId, currentUrl, apiKey);
 
             // Parse Products
             const botProducts: Product[] = (botReply.top_results || []).map((item: any) => ({
@@ -114,7 +149,6 @@ export default function ChatModal({
                 imgURL: item.imgURL || item.image_url || "" 
             }));
 
-            // Prepare Bot Responses
             const newMessages: Message[] = [];
             const timestamp = Date.now();
 
@@ -153,11 +187,11 @@ export default function ChatModal({
         <div
             className={`
                 fixed bottom-20 right-4 lg:right-10 
-                w-11/12 sm:w-80 md:w-96 lg:w-1/4 max-h-[85vh] 
-                bg-white/30 dark:bg-black/70 dark:text-white 
+                w-11/12 sm:w-80 md:w-96 lg:w-1/4 max-h-[85vh] h-[600px]
+                bg-white/90 dark:bg-black/80 dark:text-white 
                 border border-gray-200 dark:border-white/10 
                 rounded-2xl shadow-xl flex flex-col z-50 
-                backdrop-blur-xl transition-all
+                backdrop-blur-xl transition-all overflow-hidden
                 ${className || ""}
             `}
         >
@@ -176,115 +210,104 @@ export default function ChatModal({
                 <div>
                     <h3 className="font-semibold text-gray-900 dark:text-white">Chat Bot</h3>
                     <p className="text-xs text-gray-600 dark:text-white/70">
-                        {isInitializing ? "Initializing..." : "Always here to help"}
+                        {isInitializing ? "Connecting..." : (!apiKey ? "Setup Required" : "Online")}
                     </p>
                 </div>
             </div>
 
-            {/* MESSAGE AREA */}
-            <div
-                className={`
-                    p-4 space-y-2 overflow-y-auto flex-1
-                    ${bodyClass || ""}
-                `}
-            >
-                {/* Initial Loading State */}
-                {isInitializing && messages.length === 0 && (
-                    <div className="flex justify-center items-center h-20 text-sm text-gray-500 gap-2">
-                        <Loader2 className="animate-spin" size={16} />
-                        Analyzing page content...
+            {/* SETUP VIEW (Only if no API Key found) */}
+            {!apiKey && (
+                <div className="flex-1 flex flex-col items-center justify-center p-6 space-y-4 text-center">
+                    <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mb-2">
+                        <KeyRound className="text-blue-500 w-8 h-8" />
                     </div>
-                )}
-
-                {messages.map(msg => {
-                    const isUser = msg.sender === "user";
-                    const isText = typeof msg.content === "string";
-
-                    return (
-                        <div
-                            key={msg.id}
-                            className={`flex ${isUser ? "justify-end" : "justify-start"}`}
+                    <div>
+                        <h4 className="font-semibold text-lg">Enter API Key</h4>
+                        <p className="text-sm text-gray-500">Enter your project key once to activate the assistant.</p>
+                    </div>
+                    
+                    <form onSubmit={handleKeySubmit} className="w-full space-y-2">
+                        <input 
+                            type="password"
+                            value={tempKey}
+                            onChange={(e) => setTempKey(e.target.value)}
+                            className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-white/20 bg-transparent focus:ring-2 ring-blue-500 outline-none transition-all"
+                        />
+                        <button 
+                            type="submit"
+                            disabled={!tempKey.trim()}
+                            className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
                         >
-                            {/* TEXT MESSAGE */}
-                            {isText && (
-                                <div
-                                    className={`
-                                        max-w-[80%] px-4 py-2 text-sm rounded-2xl whitespace-pre-wrap
-                                        ${isUser
-                                            ? "bg-blue-500 text-white rounded-br-md"
-                                            : "bg-gray-100 dark:bg-white/10 dark:text-white rounded-bl-md"
-                                        }
-                                    `}
-                                >
-                                    {msg.content}
+                            Start Chatting <ArrowRight size={16} />
+                        </button>
+                    </form>
+                </div>
+            )}
+
+            {/* CHAT VIEW (If API Key exists) */}
+            {apiKey && (
+                <>
+                    <div className={`p-4 space-y-2 overflow-y-auto flex-1 ${bodyClass || ""}`}>
+                        {isInitializing && messages.length === 0 && (
+                            <div className="flex flex-col justify-center items-center h-full text-sm text-gray-500 gap-3">
+                                <Loader2 className="animate-spin text-blue-500" size={24} />
+                                <p>Verifying credentials & analyzing page...</p>
+                            </div>
+                        )}
+
+                        {messages.map(msg => {
+                            const isUser = msg.sender === "user";
+                            const isText = typeof msg.content === "string";
+
+                            return (
+                                <div key={msg.id} className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
+                                    {isText && (
+                                        <div className={`max-w-[80%] px-4 py-2 text-sm rounded-2xl whitespace-pre-wrap ${isUser ? "bg-blue-500 text-white rounded-br-md" : "bg-gray-100 dark:bg-white/10 dark:text-white rounded-bl-md"}`}>
+                                            {msg.content}
+                                        </div>
+                                    )}
+                                    {Array.isArray(msg.content) && !("error" in msg) && (
+                                        <div className="w-full pt-2 pb-10">
+                                            <ProductCarousel products={msg.content} />
+                                        </div>
+                                    )}
+                                    {"error" in msg && (
+                                        <div className="max-w-[80%] px-4 py-2 text-sm rounded-2xl bg-red-100 text-red-600 dark:bg-red-500/20 border border-red-200 dark:border-red-500/30">
+                                            {msg.error}
+                                        </div>
+                                    )}
                                 </div>
-                            )}
+                            );
+                        })}
+                        <div ref={messagesEndRef} />
+                    </div>
 
-                            {/* PRODUCT MESSAGE */}
-                            {Array.isArray(msg.content) && !("error" in msg) && (
-                                <div className="w-full pt-2 pb-10">
-                                    <ProductCarousel products={msg.content} />
-                                </div>
-                            )}
-
-                            {/* ERROR MESSAGE */}
-                            {"error" in msg && (
-                                <div className="max-w-[80%] px-4 py-2 text-sm rounded-2xl bg-red-100 text-red-600 dark:bg-red-500/20">
-                                    {msg.error}
-                                </div>
-                            )}
-                        </div>
-                    );
-                })}
-
-                <div ref={messagesEndRef} />
-            </div>
-
-            {/* INPUT AREA */}
-            <div className="p-4 border-t border-gray-200 dark:border-white/10 relative flex items-end gap-2">
-                <textarea
-                    ref={textareaRef}
-                    value={inputValue}
-                    onChange={(e) => setInputValue(e.target.value)}
-                    onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
-                            e.preventDefault();
-                            handleSendMessage();
-                        }
-                    }}
-                    placeholder={isInitializing ? "Please wait..." : "Type a message..."}
-                    disabled={isInitializing}
-                    rows={1}
-                    className={`
-                        w-full px-4 py-3 rounded-2xl 
-                        bg-gray-100 dark:bg-white/20 
-                        border border-gray-300 dark:border-transparent
-                        outline-none resize-none overflow-hidden pb-2
-                        min-h-[44px] max-h-[120px]
-                        disabled:opacity-50
-                        ${inputClass || ""}
-                    `}
-                />
-
-                <button
-                    onClick={handleSendMessage}
-                    disabled={!inputValue.trim() || isInitializing}
-                    className="
-                        mb-1
-                        w-9 h-9 rounded-full cursor-pointer
-                        flex justify-center items-center flex-shrink-0
-                        bg-blue-500 hover:bg-blue-600 
-                        dark:bg-white/20 dark:hover:bg-white/30 
-                        transition disabled:opacity-40
-                    "
-                >
-                    {isInitializing ? (
-                        <Loader2 size={16} className="text-white animate-spin" />
-                    ) : (
-                        <Send size={16} className="text-white" />
-                    )}
-                </button>
-            </div>
+                    <div className="p-4 border-t border-gray-200 dark:border-white/10 relative flex items-end gap-2 bg-white/50 dark:bg-black/20 backdrop-blur-md">
+                        <textarea
+                            ref={textareaRef}
+                            value={inputValue}
+                            onChange={(e) => setInputValue(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter" && !e.shiftKey) {
+                                    e.preventDefault();
+                                    handleSendMessage();
+                                }
+                            }}
+                            placeholder={isInitializing ? "Please wait..." : "Type a message..."}
+                            disabled={isInitializing}
+                            rows={1}
+                            className={`w-full px-4 py-3 rounded-2xl bg-gray-100 dark:bg-white/10 border border-gray-300 dark:border-transparent outline-none resize-none overflow-hidden pb-2 min-h-[44px] max-h-[120px] disabled:opacity-50 ${inputClass || ""}`}
+                        />
+                        <button
+                            onClick={handleSendMessage}
+                            disabled={!inputValue.trim() || isInitializing}
+                            className="mb-1 w-9 h-9 rounded-full cursor-pointer flex justify-center items-center flex-shrink-0 bg-blue-500 hover:bg-blue-600 dark:bg-white/20 dark:hover:bg-white/30 transition disabled:opacity-40"
+                        >
+                            {isInitializing ? <Loader2 size={16} className="text-white animate-spin" /> : <Send size={16} className="text-white" />}
+                        </button>
+                    </div>
+                </>
+            )}
         </div>
     );
 }
