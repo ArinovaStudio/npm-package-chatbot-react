@@ -12,8 +12,8 @@ dist
 dist-ssr
 *.local
 .env
-.npmrc
-.npmignore
+../.npmrc
+../.npmignore
 
 # Editor directories and files
 .vscode/*
