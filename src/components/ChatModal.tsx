@@ -263,7 +263,7 @@ export default function ChatModal({
                                 <div key={msg.id} className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
                                     {isText && (
                                         <div className={`max-w-[80%] px-4 py-2 text-sm rounded-2xl whitespace-pre-wrap ${isUser ? "bg-blue-500 text-white rounded-br-md" : "bg-gray-100 dark:bg-white/10 dark:text-white rounded-bl-md"}`}>
-                                            {msg.content}
+                                            {msg.content as string}
                                         </div>
                                     )}
                                     {Array.isArray(msg.content) && !("error" in msg) && (

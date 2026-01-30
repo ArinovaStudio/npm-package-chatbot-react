@@ -1,0 +1,20 @@
+# Exclude source and config
+src/
+vite.config.ts
+tsconfig.json
+
+# Exclude dependencies and logs
+node_modules/
+*.log
+
+# Exclude environment files
+.env
+.env.local
+
+# Exclude Git stuff
+.git/
+.gitignore
+
+# Optional: exclude tests
+tests/
+__tests__/
